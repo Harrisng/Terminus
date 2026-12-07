@@ -322,6 +322,76 @@
                 </StackPanel>
             </Border>
 
+            <!-- ══════ AI 應用監控 ══════ -->
+            <TextBlock Text="{DynamicResource Settings_AICardTitle}" Style="{StaticResource SectionTitleStyle}"/>
+            <Border Style="{StaticResource GlassGroupStyle}">
+                <StackPanel>
+
+                    <Border Style="{StaticResource SettingRowStyle}">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource Settings_AICardDesc}"
+                                       Style="{StaticResource RowHintStyle}"
+                                       FontSize="12"
+                                       TextWrapping="Wrap"
+                                       Margin="0"/>
+                            <TextBlock x:Name="DetectedAiText"
+                                       Style="{StaticResource RowHintStyle}"
+                                       FontSize="11.5"
+                                       TextWrapping="Wrap"
+                                       Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingRowDividerStyle}"/>
+
+                    <Border Style="{StaticResource SettingRowStyle}" Padding="18,10,18,4">
+                        <WrapPanel x:Name="AiProcessChipsPanel" Orientation="Horizontal"/>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingRowDividerStyle}"/>
+
+                    <Border Style="{StaticResource SettingRowStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="RunningAppsComboBox"
+                                      Grid.Column="0"
+                                      Margin="0,0,10,0"
+                                      Style="{StaticResource DefaultComboBoxStyle}"/>
+                            <Button x:Name="AddSelectedAppButton"
+                                    Grid.Column="1"
+                                    Content="{DynamicResource Settings_AIAddButton}"
+                                    Style="{StaticResource TextButtonStyle}"
+                                    Click="AddSelectedAppButton_Click"/>
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingRowDividerStyle}"/>
+
+                    <Border Style="{StaticResource SettingRowStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="AiProcessNameTextBox"
+                                     Grid.Column="0"
+                                     Margin="0,0,10,0"
+                                     Style="{StaticResource DefaultTextBoxStyle}"
+                                     ToolTip="{DynamicResource Settings_AIProcessInputHint}"/>
+                            <Button x:Name="AddTypedAppButton"
+                                    Grid.Column="1"
+                                    Content="{DynamicResource Settings_AIAddButton}"
+                                    Style="{StaticResource TextButtonStyle}"
+                                    Click="AddTypedAppButton_Click"/>
+                        </Grid>
+                    </Border>
+
+                </StackPanel>
+            </Border>
+
             <!-- ══════ 一般設定 ══════ -->
             <TextBlock Text="{DynamicResource Settings_GeneralCardTitle}" Style="{StaticResource SectionTitleStyle}"/>
             <Border Style="{StaticResource GlassGroupStyle}">

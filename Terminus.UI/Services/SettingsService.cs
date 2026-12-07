@@ -231,6 +231,11 @@ public class SettingsService
         return string.Join(",", merged);
     }
 
+    /// <summary>使用者自訂的監控進程（不含內建清單），供設定頁列表顯示。</summary>
+    public IReadOnlyList<string> GetUserAIMonitoredProcesses()
+        => ReadString("AIMonitoredProcesses", string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
     public void SetAIMonitoredProcesses(string processList) =>
         WriteString("AIMonitoredProcesses", processList);
 

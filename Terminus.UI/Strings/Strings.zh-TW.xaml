@@ -125,6 +125,14 @@
     <sys:String x:Key="Settings_EarlyClassCutoffHint">在此時刻之前開始的課算早課（0-23）</sys:String>
     <sys:String x:Key="Settings_EarlyClassQuotaLabel">早課日延後額度</sys:String>
     <sys:String x:Key="Settings_EarlyClassQuotaHint">早課日可延後的總分鐘數，用完即關機</sys:String>
+    <sys:String x:Key="Settings_AICardTitle">AI 應用監控</sys:String>
+    <sys:String x:Key="Settings_AICardDesc">清單中的應用執行時，Terminus 不會關機，而是進入 AI 通宵模式。內建清單已包含常見 AI 工具；若你的 AI 軟體沒被偵測到，從下方加入它。</sys:String>
+    <sys:String x:Key="Settings_AIDetectedFormat">目前偵測到：{0}</sys:String>
+    <sys:String x:Key="Settings_AIDetectedNone">目前未偵測到清單中的應用正在執行</sys:String>
+    <sys:String x:Key="Settings_AINoCustomHint">尚未加入自訂應用</sys:String>
+    <sys:String x:Key="Settings_AIAddButton">加入</sys:String>
+    <sys:String x:Key="Settings_AIProcessInputHint">或直接輸入進程名稱（不含 .exe）</sys:String>
+    <sys:String x:Key="Settings_AIAddFailed">請先選擇或輸入要加入的程式名稱</sys:String>
     <sys:String x:Key="Settings_GeneralCardTitle">一般設定</sys:String>
     <sys:String x:Key="Settings_StartWithWindowsHint">開機時自動啟動 Terminus</sys:String>
     <sys:String x:Key="Settings_DarkModeHint">切換淺色／深色主題</sys:String>

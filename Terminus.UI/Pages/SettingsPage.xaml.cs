@@ -82,6 +82,8 @@ public partial class SettingsPage : Page
         StartWithWindowsCheckBox.IsChecked = _settingsService.GetStartWithWindows();
         DarkModeCheckBox.IsChecked = _themeService.CurrentTheme == AppTheme.Dark;
 
+        LoadAiProcessSection();
+
         // Initialize language combo (suppress SelectionChanged during init)
         if (_languageService != null)
         {
@@ -98,6 +100,203 @@ public partial class SettingsPage : Page
 
         // 初始化時間軸預覽
         UpdateSleepTimelinePreview();
+    }
+
+    // ── AI 應用監控 ──
+
+    /// <summary>使用者自訂的監控應用（不含內建清單）。</summary>
+    private readonly List<string> _userAiProcesses = new();
+
+    /// <summary>載入 AI 應用監控區塊：自訂清單、執行中程式、目前偵測結果。</summary>
+    private void LoadAiProcessSection()
+    {
+        try
+        {
+            _userAiProcesses.Clear();
+            _userAiProcesses.AddRange(_settingsService.GetUserAIMonitoredProcesses());
+
+            RenderAiProcessChips();
+            LoadRunningApps();
+            RefreshDetectedAiText();
+        }
+        catch (Exception ex)
+        {
+            LoggerService.Warn($"SettingsPage: 載入 AI 應用監控失敗: {ex.Message}");
+        }
+    }
+
+    /// <summary>重新繪製自訂應用 chips（每個可點 ✕ 移除）。</summary>
+    private void RenderAiProcessChips()
+    {
+        AiProcessChipsPanel.Children.Clear();
+
+        if (_userAiProcesses.Count == 0)
+        {
+            var empty = new TextBlock
+            {
+                Text = TryFindResource("Settings_AINoCustomHint") as string ?? "尚未加入自訂應用",
+                FontSize = 12,
+                Margin = new Thickness(0, 4, 0, 6)
+            };
+            empty.SetResourceReference(TextBlock.ForegroundProperty, "TextTertiary");
+            AiProcessChipsPanel.Children.Add(empty);
+            return;
+        }
+
+        foreach (var name in _userAiProcesses.ToList())
+        {
+            var chip = new Border
+            {
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(10, 5, 8, 5),
+                Margin = new Thickness(0, 0, 8, 8)
+            };
+            chip.SetResourceReference(Border.BackgroundProperty, "BgTertiary");
+
+            var content = new StackPanel { Orientation = Orientation.Horizontal };
+
+            var label = new TextBlock
+            {
+                Text = name,
+                FontSize = 12,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            label.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+            content.Children.Add(label);
+
+            var remove = new TextBlock
+            {
+                Text = "✕",
+                FontSize = 10,
+                Margin = new Thickness(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Cursor = Cursors.Hand
+            };
+            remove.SetResourceReference(TextBlock.ForegroundProperty, "TextTertiary");
+            remove.MouseLeftButtonUp += (_, _) =>
+            {
+                _userAiProcesses.Remove(name);
+                RenderAiProcessChips();
+            };
+            content.Children.Add(remove);
+
+            chip.Child = content;
+            AiProcessChipsPanel.Children.Add(chip);
+        }
+    }
+
+    /// <summary>列出目前有視窗的程式，方便直接加入（顯示「進程名 (視窗標題)」）。</summary>
+    private void LoadRunningApps()
+    {
+        var items = new List<string>();
+        try
+        {
+            foreach (var proc in System.Diagnostics.Process.GetProcesses())
+            {
+                try
+                {
+                    if (string.IsNullOrWhiteSpace(proc.MainWindowTitle))
+                        continue;
+
+                    var entry = $"{proc.ProcessName} ({proc.MainWindowTitle})";
+                    if (entry.Length > 70)
+                        entry = entry[..70] + "…";
+                    items.Add(entry);
+                }
+                catch { /* 忽略無法存取的進程 */ }
+                finally
+                {
+                    try { proc.Dispose(); } catch { }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            LoggerService.Warn($"SettingsPage: 列舉執行中程式失敗: {ex.Message}");
+        }
+
+        RunningAppsComboBox.ItemsSource = items
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(i => i, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>顯示 Terminus 目前偵測到的監控應用（含內建清單）。</summary>
+    private void RefreshDetectedAiText()
+    {
+        var orchestrator = App.Services?.GetService(typeof(BehaviorOrchestrator)) as BehaviorOrchestrator;
+
+        IReadOnlyList<string> detected = Array.Empty<string>();
+        try
+        {
+            detected = orchestrator?.GetRunningAIProcessNames() ?? Array.Empty<string>();
+        }
+        catch { /* 偵測失敗時顯示未偵測 */ }
+
+        if (detected.Count > 0)
+        {
+            var fmt = TryFindResource("Settings_AIDetectedFormat") as string ?? "目前偵測到：{0}";
+            DetectedAiText.Text = string.Format(fmt, string.Join("、", detected));
+            DetectedAiText.SetResourceReference(TextBlock.ForegroundProperty, "TextAccent");
+        }
+        else
+        {
+            DetectedAiText.Text = TryFindResource("Settings_AIDetectedNone") as string
+                ?? "目前未偵測到清單中的應用正在執行";
+            DetectedAiText.SetResourceReference(TextBlock.ForegroundProperty, "TextTertiary");
+        }
+    }
+
+    private void AddSelectedAppButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (RunningAppsComboBox.SelectedItem is not string selected)
+        {
+            ShowAiAddWarning();
+            return;
+        }
+
+        // 格式為「進程名 (視窗標題)」，取括號前即進程名
+        var name = selected.Split('(')[0].Trim();
+        TryAddAiProcess(name);
+    }
+
+    private void AddTypedAppButton_Click(object sender, RoutedEventArgs e)
+    {
+        var name = AiProcessNameTextBox.Text.Trim();
+        if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            name = name[..^4];
+
+        if (!TryAddAiProcess(name))
+        {
+            if (string.IsNullOrEmpty(name))
+                ShowAiAddWarning();
+        }
+    }
+
+    /// <summary>加入一筆自訂應用；名稱空白或已存在時不重複加入。</summary>
+    private bool TryAddAiProcess(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return false;
+
+        if (_userAiProcesses.Any(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            AiProcessNameTextBox.Clear();
+            return false;
+        }
+
+        _userAiProcesses.Add(name);
+        RenderAiProcessChips();
+        AiProcessNameTextBox.Clear();
+        RunningAppsComboBox.SelectedIndex = -1;
+        return true;
+    }
+
+    private void ShowAiAddWarning()
+    {
+        var title = TryFindResource("Settings_ValidationError") as string ?? "驗證錯誤";
+        var body = TryFindResource("Settings_AIAddFailed") as string ?? "請先選擇或輸入要加入的程式名稱";
+        WarningDialog.ShowSingleton(new WarningDialog(title, body, icon: "⚠️"));
     }
 
     /// <summary>輸入框文字變更時即時更新時間軸預覽。</summary>
@@ -876,6 +1075,7 @@ public partial class SettingsPage : Page
             _settingsService.SetEarlyClassCutoffHour(cutoffHour);
             _settingsService.SetEarlyClassDelayQuotaMinutes(delayQuota);
             _settingsService.SetStartWithWindows(StartWithWindowsCheckBox.IsChecked ?? false);
+            _settingsService.SetAIMonitoredProcesses(string.Join(",", _userAiProcesses));
 
             // Immediately restart orchestrator with new URL
             var orchestrator = App.Services.GetService(typeof(BehaviorOrchestrator)) as BehaviorOrchestrator;

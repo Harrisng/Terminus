@@ -125,6 +125,14 @@
     <sys:String x:Key="Settings_EarlyClassCutoffHint">Classes starting before this hour count as early class (0-23)</sys:String>
     <sys:String x:Key="Settings_EarlyClassQuotaLabel">Early-class delay quota</sys:String>
     <sys:String x:Key="Settings_EarlyClassQuotaHint">Total minutes an early-class day can be delayed; shutdown when exhausted</sys:String>
+    <sys:String x:Key="Settings_AICardTitle">AI apps monitored</sys:String>
+    <sys:String x:Key="Settings_AICardDesc">While any app listed here is running, Terminus won't shut down — it enters AI overnight mode instead. Common AI tools are built in; add yours below if it isn't detected.</sys:String>
+    <sys:String x:Key="Settings_AIDetectedFormat">Detected now: {0}</sys:String>
+    <sys:String x:Key="Settings_AIDetectedNone">No monitored apps are currently running</sys:String>
+    <sys:String x:Key="Settings_AINoCustomHint">No custom apps added yet</sys:String>
+    <sys:String x:Key="Settings_AIAddButton">Add</sys:String>
+    <sys:String x:Key="Settings_AIProcessInputHint">or type a process name (without .exe)</sys:String>
+    <sys:String x:Key="Settings_AIAddFailed">Select or type an app name first</sys:String>
     <sys:String x:Key="Settings_GeneralCardTitle">General</sys:String>
     <sys:String x:Key="Settings_StartWithWindowsHint">Launch Terminus automatically on startup</sys:String>
     <sys:String x:Key="Settings_DarkModeHint">Toggle light/dark theme</sys:String>
