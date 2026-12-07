@@ -64,24 +64,75 @@ public partial class ICalService
             ? new CalDateTime(DateTime.Today.AddDays(daysAhead.Value + 1))
             : new CalDateTime(DateTime.Today.AddYears(2));
 
+        // 必須透過 Calendar.GetOccurrences 展開，它會把 RECURRENCE-ID 的單次改期合併
+        // （覆蓋原本那次）、並套用 EXDATE 排除；若逐個 calendar.Events 展開，
+        // 改期後的事件會同時出現「原本時間」與「新時間」兩筆（重複）。
+        try
+        {
+            foreach (var occurrence in calendar.GetOccurrences(rangeStart, rangeEnd))
+            {
+                var source = occurrence.Source as Ical.Net.CalendarComponents.CalendarEvent;
+                var summary = source?.Summary ?? string.Empty;
+
+                var startTime = ConvertToHongKongTime(occurrence.Period.StartTime);
+                var endTime = ConvertToHongKongTime(occurrence.Period.EndTime);
+
+                var isAllDay = !occurrence.Period.StartTime.HasTime;
+
+                events.Add(new Models.CalendarEvent
+                {
+                    Summary = summary,
+                    Start = startTime,
+                    End = endTime,
+                    IsAllDay = isAllDay,
+                    Uid = source?.Uid,
+                    Location = source?.Location,
+                    IsQualifyingCourse = IsQualifyingCourse(summary, isAllDay)
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            LoggerService.Warn($"ICalService: 合併展開失敗，改用逐事件展開: {ex.Message}");
+            events = ExpandPerEvent(calendar, rangeStart, rangeEnd);
+        }
+
+        // 保險：同 UID 同時刻只保留一筆，避免上游行事曆本身重複發佈時產生重複。
+        var beforeDedupe = events.Count;
+        events = events
+            .GroupBy(e => (e.Uid ?? string.Empty, e.Start.ToInstant()))
+            .Select(g => g.First())
+            .OrderBy(e => e.Start.ToInstant().ToUnixTimeSeconds())
+            .ToList();
+
+        if (beforeDedupe != events.Count)
+            LoggerService.Info($"ICalService: 去除重複事件 {beforeDedupe - events.Count} 筆 (原 {beforeDedupe})");
+
+        LoggerService.Info($"ICalService: 展開後總事件數={events.Count} ({rangeLabel})");
+        return events;
+    }
+
+    /// <summary>
+    /// 退化路徑：逐個事件展開（單一事件壞掉時只跳過該事件）。
+    /// </summary>
+    private static List<Models.CalendarEvent> ExpandPerEvent(
+        Ical.Net.Calendar calendar,
+        CalDateTime rangeStart,
+        CalDateTime rangeEnd)
+    {
+        var events = new List<Models.CalendarEvent>();
+
         foreach (var calendarEvent in calendar.Events)
         {
             var summary = calendarEvent.Summary ?? string.Empty;
 
             try
             {
-                // Get occurrences (handles RRULE expansion) - use bounded range to prevent overflow
-                var occurrences = calendarEvent.GetOccurrences(rangeStart, rangeEnd);
-
-                foreach (var occurrence in occurrences)
+                foreach (var occurrence in calendarEvent.GetOccurrences(rangeStart, rangeEnd))
                 {
                     var startTime = ConvertToHongKongTime(occurrence.Period.StartTime);
                     var endTime = ConvertToHongKongTime(occurrence.Period.EndTime);
-
                     var isAllDay = !occurrence.Period.StartTime.HasTime;
-
-                    // Check if this event qualifies as a course
-                    var isQualifying = IsQualifyingCourse(summary, isAllDay);
 
                     events.Add(new Models.CalendarEvent
                     {
@@ -91,7 +142,7 @@ public partial class ICalService
                         IsAllDay = isAllDay,
                         Uid = calendarEvent.Uid,
                         Location = calendarEvent.Location,
-                        IsQualifyingCourse = isQualifying
+                        IsQualifyingCourse = IsQualifyingCourse(summary, isAllDay)
                     });
                 }
             }
@@ -101,7 +152,6 @@ public partial class ICalService
             }
         }
 
-        LoggerService.Info($"ICalService: 展開後總事件數={events.Count} ({rangeLabel})");
         return events;
     }
 

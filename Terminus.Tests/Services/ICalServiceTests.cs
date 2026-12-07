@@ -99,6 +99,126 @@ public class ICalServiceTests
         return true;
     }
 
+    // ── 重複事件回歸測試（RECURRENCE-ID 改期 / EXDATE 排除）──
+
+    [Fact]
+    public async Task FetchCalendar_RescheduledOccurrence_IsNotDuplicated()
+    {
+        // 主事件：每週一次、共 4 次；其中第 2 次以 RECURRENCE-ID 改到 11:00
+        var first = NextMonday();
+        var second = first.AddDays(7);
+        var ics = BuildCalendar(
+            MasterEvent("uid-1", first, "Demo Lecture"),
+            OverrideEvent("uid-1", second, second.Date.AddHours(11), "Demo Lecture (moved)"));
+
+        var events = await FetchAsync(ics);
+
+        events.Should().HaveCount(4);
+        events.Select(e => e.Start.ToInstant()).Should().OnlyHaveUniqueItems();
+
+        // 改期那天只剩新時間，不應同時出現原本 09:30
+        var moved = events.Single(e => e.Start.ToDateTimeUnspecified().Date == second.Date);
+        moved.Start.Hour.Should().Be(11);
+        moved.Summary.Should().Be("Demo Lecture (moved)");
+    }
+
+    [Fact]
+    public async Task FetchCalendar_ExdateOccurrence_IsExcluded()
+    {
+        var first = NextMonday();
+        var skipped = first.AddDays(14);
+        var ics = BuildCalendar(
+            MasterEvent("uid-2", first, "Demo Lecture", exdate: skipped));
+
+        var events = await FetchAsync(ics);
+
+        events.Should().HaveCount(3);
+        events.Should().NotContain(e => e.Start.ToDateTimeUnspecified().Date == skipped.Date);
+    }
+
+    [Fact]
+    public async Task FetchCalendar_DuplicateUidAndStart_IsDeduplicated()
+    {
+        var first = NextMonday();
+        var ics = BuildCalendar(
+            SingleEvent("uid-3", first, "Demo Lecture"),
+            SingleEvent("uid-3", first, "Demo Lecture"));
+
+        var events = await FetchAsync(ics);
+
+        events.Should().HaveCount(1);
+    }
+
+    private static DateTime NextMonday()
+    {
+        var d = DateTime.Today.AddDays(1);
+        while (d.DayOfWeek != DayOfWeek.Monday)
+            d = d.AddDays(1);
+        return d.Date.AddHours(9).AddMinutes(30);
+    }
+
+    private static string BuildCalendar(params string[] vevents)
+        => "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Terminus Tests//EN\r\n"
+           + string.Concat(vevents)
+           + "END:VCALENDAR\r\n";
+
+    private static string MasterEvent(string uid, DateTime start, string summary, DateTime? exdate = null)
+    {
+        var ex = exdate.HasValue
+            ? $"EXDATE;TZID=Asia/Hong_Kong:{exdate.Value:yyyyMMdd}T{exdate.Value:HHmmss}\r\n"
+            : string.Empty;
+
+        return "BEGIN:VEVENT\r\n"
+               + $"UID:{uid}\r\n"
+               + "DTSTAMP:20260101T000000Z\r\n"
+               + $"DTSTART;TZID=Asia/Hong_Kong:{start:yyyyMMdd}T{start:HHmmss}\r\n"
+               + $"DTEND;TZID=Asia/Hong_Kong:{start.AddMinutes(80):yyyyMMdd}T{start.AddMinutes(80):HHmmss}\r\n"
+               + "RRULE:FREQ=WEEKLY;COUNT=4\r\n"
+               + ex
+               + $"SUMMARY:{summary}\r\n"
+               + "END:VEVENT\r\n";
+    }
+
+    private static string SingleEvent(string uid, DateTime start, string summary)
+        => "BEGIN:VEVENT\r\n"
+           + $"UID:{uid}\r\n"
+           + "DTSTAMP:20260101T000000Z\r\n"
+           + $"DTSTART;TZID=Asia/Hong_Kong:{start:yyyyMMdd}T{start:HHmmss}\r\n"
+           + $"DTEND;TZID=Asia/Hong_Kong:{start.AddMinutes(80):yyyyMMdd}T{start.AddMinutes(80):HHmmss}\r\n"
+           + $"SUMMARY:{summary}\r\n"
+           + "END:VEVENT\r\n";
+
+    private static string OverrideEvent(string uid, DateTime originalStart, DateTime newStart, string summary)
+        => "BEGIN:VEVENT\r\n"
+           + $"UID:{uid}\r\n"
+           + "DTSTAMP:20260101T000000Z\r\n"
+           + $"RECURRENCE-ID;TZID=Asia/Hong_Kong:{originalStart:yyyyMMdd}T{originalStart:HHmmss}\r\n"
+           + $"DTSTART;TZID=Asia/Hong_Kong:{newStart:yyyyMMdd}T{newStart:HHmmss}\r\n"
+           + $"DTEND;TZID=Asia/Hong_Kong:{newStart.AddMinutes(80):yyyyMMdd}T{newStart.AddMinutes(80):HHmmss}\r\n"
+           + $"SUMMARY:{summary}\r\n"
+           + "END:VEVENT\r\n";
+
+    private static async Task<List<Terminus.Core.Models.CalendarEvent>> FetchAsync(string ics)
+    {
+        var handler = new StubHandler(ics);
+        var service = new ICalService(new HttpClient(handler));
+        return await service.FetchCalendarAsync("https://example.com/test.ics");
+    }
+
+    private sealed class StubHandler : HttpMessageHandler
+    {
+        private readonly string _content;
+
+        public StubHandler(string content) => _content = content;
+
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(_content, System.Text.Encoding.UTF8, "text/calendar")
+            });
+    }
+
     private static string ConvertWebcalToHttps(string url)
     {
         if (url.StartsWith("webcal://", StringComparison.OrdinalIgnoreCase))
