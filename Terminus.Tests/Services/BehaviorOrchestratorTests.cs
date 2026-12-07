@@ -37,6 +37,33 @@ public class BehaviorOrchestratorTests
         return orch;
     }
 
+    // ── AI 進程名稱比對（正規化 + 前綴）──
+
+    [Theory]
+    [InlineData("Trae CN", "trae")]          // 地區版後綴
+    [InlineData("Trae", "trae")]
+    [InlineData("Code", "code")]             // VS Code
+    [InlineData("Code - Insiders", "code")]
+    [InlineData("Claude", "claude")]
+    [InlineData("Ollama", "ollama")]
+    [InlineData("cherry-studio", "cherrystudio")]
+    public void MatchesMonitoredProcessName_HitsSuffixedOrPunctuatedNames(string processName, string monitored)
+    {
+        BehaviorOrchestrator.MatchesMonitoredProcessName(processName, new[] { monitored })
+            .Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("notepad", "trae")]
+    [InlineData("explorer", "code")]
+    [InlineData("chrome", "claude")]
+    [InlineData("Terminus", "trae")]
+    public void MatchesMonitoredProcessName_IgnoresUnrelatedProcesses(string processName, string monitored)
+    {
+        BehaviorOrchestrator.MatchesMonitoredProcessName(processName, new[] { monitored })
+            .Should().BeFalse();
+    }
+
     /// <summary>建立一個早課日 context（90 分鐘配額）並放到 orchestrator。</summary>
     private static BehaviorContext CreateEarlyClassContext(BehaviorOrchestrator orch, BehaviorState state)
     {

@@ -204,11 +204,32 @@ public class SettingsService
     public void SetForceShutdownGraceMinutes(int minutes) => WriteInt("ForceShutdownGraceMinutes", Math.Clamp(minutes, 1, 30));
 
     /// <summary>
-    /// AI 通宵模式監控的進程名稱清單（逗號分隔，不含副檔名）。
-    /// 預設涵蓋常見 AI agent／coding 工具。
+    /// 內建監控清單。名稱比對會忽略空白/符號並支援前綴（trae 可命中 Trae CN）。
     /// </summary>
-    public string GetAIMonitoredProcesses() =>
-        ReadString("AIMonitoredProcesses", "claude,trae,dsh,code,ollama,llama-server,text-generation-webui,autogpt,babyagi");
+    private const string BuiltInAIMonitoredProcesses =
+        "claude,codex,aider,trae,cursor,windsurf,copilot,chatgpt,cherrystudio,chatbox," +
+        "lmstudio,jan,gpt4all,ollama,llama-server,text-generation-webui,autogpt,babyagi,dsh,code";
+
+    /// <summary>
+    /// AI 通宵模式監控的進程名稱清單（逗號分隔，不含副檔名）。
+    /// 內建清單一律生效，使用者自訂的項目會附加在後方（舊版設定的值不會蓋掉新增項目）。
+    /// </summary>
+    public string GetAIMonitoredProcesses()
+    {
+        var custom = ReadString("AIMonitoredProcesses", string.Empty);
+
+        if (string.IsNullOrWhiteSpace(custom))
+            return BuiltInAIMonitoredProcesses;
+
+        var merged = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in (BuiltInAIMonitoredProcesses + "," + custom)
+                     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            merged.Add(name);
+        }
+
+        return string.Join(",", merged);
+    }
 
     public void SetAIMonitoredProcesses(string processList) =>
         WriteString("AIMonitoredProcesses", processList);

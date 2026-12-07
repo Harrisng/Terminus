@@ -333,14 +333,13 @@ public class BehaviorOrchestrator
     }
 
     /// <summary>
-    /// 取得目前正在執行的 AI 監控進程名稱清單（去重、小寫比對）。
+    /// 取得目前正在執行的 AI 監控進程名稱清單（去重）。
+    /// 名稱比對會忽略空白/連字號/底線並支援前綴（例如設定 trae 可命中 Trae CN）；
+    /// 若名稱掃描沒結果，再以命令列掃描找出以 node/python 執行的 AI CLI。
     /// </summary>
     public IReadOnlyList<string> GetRunningAIProcessNames()
     {
-        var monitored = AIMonitoredProcesses
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(p => p.ToLowerInvariant())
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var monitored = ParseMonitoredProcessNames();
 
         if (monitored.Count == 0)
             return Array.Empty<string>();
@@ -352,9 +351,9 @@ public class BehaviorOrchestrator
             {
                 try
                 {
-                    var name = proc.ProcessName.ToLowerInvariant();
-                    if (monitored.Contains(name))
-                        running.Add(proc.ProcessName);
+                    var name = proc.ProcessName;
+                    if (MatchesMonitoredProcessName(name, monitored))
+                        running.Add(name);
                 }
                 catch { /* 忽略無法存取的進程 */ }
                 finally
@@ -367,7 +366,137 @@ public class BehaviorOrchestrator
         {
             LoggerService.Warn($"Orchestrator: 列舉 AI 進程失敗: {ex.Message}");
         }
+
+        if (running.Count == 0)
+        {
+            foreach (var name in GetAiCliProcessNamesFromCommandLine())
+                running.Add(name);
+        }
+
         return running.ToList();
+    }
+
+    /// <summary>解析設定中的監控進程清單（正規化、去重）。</summary>
+    private HashSet<string> ParseMonitoredProcessNames() =>
+        AIMonitoredProcesses
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(NormalizeProcessName)
+            .Where(n => n.Length > 0)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 進程名稱是否符合監控清單：正規化後完全相符，或以監控名稱為前綴。
+    /// 前綴比對是為了命中地區/版本後綴（Trae → Trae CN、Code → Code - Insiders）。
+    /// </summary>
+    internal static bool MatchesMonitoredProcessName(string processName, IReadOnlyCollection<string> monitoredNames)
+    {
+        var normalized = NormalizeProcessName(processName);
+        if (normalized.Length == 0)
+            return false;
+
+        foreach (var monitored in monitoredNames)
+        {
+            if (monitored.Length == 0)
+                continue;
+            if (normalized.Equals(monitored, StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (normalized.StartsWith(monitored, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>移除空白、連字號、底線、點，並轉小寫（Trae CN → traecn）。</summary>
+    private static string NormalizeProcessName(string name)
+    {
+        if (string.IsNullOrEmpty(name))
+            return string.Empty;
+
+        var sb = new StringBuilder(name.Length);
+        foreach (var ch in name)
+        {
+            if (char.IsLetterOrDigit(ch))
+                sb.Append(char.ToLowerInvariant(ch));
+        }
+        return sb.ToString();
+    }
+
+    // ── 命令列掃描（AI CLI：Claude Code / Codex / Aider 等常以 node 執行）──
+    private static readonly string[] AiCliCommandLineMarkers =
+    {
+        "anthropic", "claude", "codex", "aider", "gemini-cli", "ollama run",
+        "llama-server", "lmstudio", "gpt4all", "qwen", "deepseek"
+    };
+
+    /// <summary>僅檢查這些直譯器進程的命令列，避免對全部進程做 WMI 查詢。</summary>
+    private static readonly string[] ScriptHostProcessNames = { "node", "python", "python3", "pythonw", "bun", "deno", "pwsh", "powershell" };
+
+    private static readonly TimeSpan CliScanCacheTtl = TimeSpan.FromSeconds(20);
+    private List<string> _cliScanCache = new();
+    private DateTime _cliScanAt = DateTime.MinValue;
+    private readonly object _cliScanLock = new();
+
+    /// <summary>
+    /// 以 WMI 讀取腳本宿主進程的命令列，找出 AI CLI（結果快取 20 秒）。
+    /// </summary>
+    private IReadOnlyList<string> GetAiCliProcessNamesFromCommandLine()
+    {
+        lock (_cliScanLock)
+        {
+            if (DateTime.UtcNow - _cliScanAt < CliScanCacheTtl)
+                return _cliScanCache;
+        }
+
+        var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            using var searcher = new System.Management.ManagementObjectSearcher(
+                "SELECT Name, CommandLine FROM Win32_Process");
+            foreach (System.Management.ManagementObject mo in searcher.Get())
+            {
+                using (mo)
+                {
+                    var exeName = (mo["Name"] as string) ?? string.Empty;
+                    var baseName = exeName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                        ? exeName[..^4]
+                        : exeName;
+
+                    if (!ScriptHostProcessNames.Contains(baseName, StringComparer.OrdinalIgnoreCase))
+                        continue;
+
+                    var cmd = mo["CommandLine"] as string;
+                    if (string.IsNullOrEmpty(cmd))
+                        continue;
+
+                    var lower = cmd.ToLowerInvariant();
+                    foreach (var marker in AiCliCommandLineMarkers)
+                    {
+                        if (lower.Contains(marker, StringComparison.Ordinal))
+                        {
+                            found.Add($"{baseName} ({marker})");
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            LoggerService.Warn($"Orchestrator: 命令列掃描 AI CLI 失敗: {ex.Message}");
+        }
+
+        var result = found.ToList();
+        lock (_cliScanLock)
+        {
+            _cliScanCache = result;
+            _cliScanAt = DateTime.UtcNow;
+        }
+
+        if (result.Count > 0)
+            LoggerService.Info($"Orchestrator: 命令列掃描偵測到 AI CLI: {string.Join(", ", result)}");
+
+        return result;
     }
 
     /// <summary>是否有任何受監控的 AI 進程正在執行。</summary>
