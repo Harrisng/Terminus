@@ -11,7 +11,8 @@
         ResizeMode="CanResize"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
-        TextOptions.TextFormattingMode="Display">
+        TextOptions.TextFormattingMode="Display"
+        FontFamily="{StaticResource AppFontFamily}">
 
     <Border x:Name="RootFrame"
             Background="{DynamicResource WindowAmbientGradient}"

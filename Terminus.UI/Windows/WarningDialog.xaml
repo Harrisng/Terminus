@@ -14,6 +14,7 @@
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display"
+        FontFamily="{StaticResource AppFontFamily}"
         Closing="Window_Closing">
 
     <!-- 玻璃卡片：環境光 + 面光 + 1px 白色描邊 -->
@@ -83,16 +84,19 @@
                         <Button x:Name="Delay30Button" Grid.Column="0" Margin="0,0,4,0"
                                 Click="DelayButton_Click"
                                 Height="44"
+                                Padding="8,0"
                                 Style="{StaticResource PrimaryButtonStyle}"
                                 Content="{DynamicResource Warning_Delay30}"/>
                         <Button x:Name="Delay60Button" Grid.Column="1" Margin="4,0,4,0"
                                 Click="DelayButton_Click"
                                 Height="44"
+                                Padding="8,0"
                                 Style="{StaticResource PrimaryButtonStyle}"
                                 Content="{DynamicResource Warning_Delay60}"/>
                         <Button x:Name="Delay90Button" Grid.Column="2" Margin="4,0,0,0"
                                 Click="DelayButton_Click"
                                 Height="44"
+                                Padding="8,0"
                                 Style="{StaticResource PrimaryButtonStyle}"
                                 Content="{DynamicResource Warning_Delay90}"/>
                     </Grid>

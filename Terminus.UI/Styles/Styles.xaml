@@ -6,6 +6,12 @@
          所有舊有 key 皆保留，僅改為玻璃視覺；另新增新版面用的 key。
          ═══════════════════════════════════════════════════════ -->
 
+    <!-- ══════════ 字型 ══════════ -->
+    <!-- 固定使用自帶字型鏈，不跟隨系統 MessageFont：
+         使用者更換 Windows 介面字型後，缺字（如 ⏰ 顯示成方框）
+         或字寬變動（按鈕文字被裁切）都不會影響本程式。 -->
+    <FontFamily x:Key="AppFontFamily">Segoe UI, Microsoft JhengHei UI, Microsoft YaHei UI, Segoe UI Emoji, Segoe UI Symbol</FontFamily>
+
     <!-- ══════════ 文字 ══════════ -->
 
     <Style x:Key="PageTitleStyle" TargetType="TextBlock">

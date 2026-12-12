@@ -10,6 +10,7 @@
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display"
+        FontFamily="{StaticResource AppFontFamily}"
         Background="Transparent">
 
     <Border Background="{DynamicResource WindowAmbientGradient}"

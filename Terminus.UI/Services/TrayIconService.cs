@@ -29,8 +29,11 @@ public class TrayIconService : IDisposable
             Visibility = Visibility.Visible
         };
 
-        // Create context menu
-        var contextMenu = new ContextMenu();
+        // Create context menu（托盤選單不在視窗樹內，需自行指定字型，否則會退回系統字型而缺 emoji）
+        var contextMenu = new ContextMenu
+        {
+            FontFamily = (System.Windows.Media.FontFamily)Application.Current.Resources["AppFontFamily"]
+        };
 
         // Status item
         var statusItem = new MenuItem

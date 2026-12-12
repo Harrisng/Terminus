@@ -11,7 +11,8 @@
         ResizeMode="NoResize"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
-        TextOptions.TextFormattingMode="Display">
+        TextOptions.TextFormattingMode="Display"
+        FontFamily="{StaticResource AppFontFamily}">
 
     <!-- 玻璃卡片 -->
     <Border x:Name="RootBorder"
